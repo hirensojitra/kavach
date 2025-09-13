@@ -1,0 +1,47 @@
+name: Deploy to Staging
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kubectl/helm
+        run: |
+          curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          chmod +x kubectl && sudo mv kubectl /usr/local/bin/
+          curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+      - name: Configure Kubeconfig
+        # This step needs to be configured with your actual K8s cluster connection
+        # For example, for AWS EKS:
+        # uses: aws-actions/eks-kubectl@v2
+        # with:
+        #   cluster-name: ${{ secrets.EKS_CLUSTER }}
+        #   region: ${{ secrets.AWS_REGION }}
+        run: echo "Replace with your kubeconfig setup"
+
+      - name: Run DB migrations (staging)
+        # This assumes the image has the necessary scripts and db connection string
+        # You might need to configure secrets for the DB connection
+        run: |
+          echo "Running DB migrations"
+          # The following are example commands and need to be adapted
+          # kubectl create job migrate-${{ github.run_id }} --image=${{ secrets.ECR_REGISTRY }}/${{ secrets.ECR_REPOSITORY }}:sha-${{ github.sha }} --namespace staging -- /bin/sh -c "npm run migrate:deploy"
+          # kubectl wait --for=condition=complete job/migrate-${{ github.run_id }} -n staging --timeout=300s
+
+      - name: Helm upgrade (staging)
+        env:
+          IMAGE_TAG: sha-${{ github.sha }}
+        run: |
+          helm upgrade --install myapp ./helm/myapp \
+            --namespace staging \
+            --create-namespace \
+            --set image.repository=${{ secrets.ECR_REGISTRY }}/${{ secrets.ECR_REPOSITORY }} \
+            --set image.tag=$IMAGE_TAG \
+            --wait
+
+      - name: Smoke tests
+        run: ./scripts/smoke-test.sh http://staging.example.com/graphql

@@ -1,0 +1,49 @@
+name: Deploy to Production
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Image tag to deploy'
+        required: true
+
+permissions: 
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://prod.example.com
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kubectl/helm
+        run: |
+          curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          chmod +x kubectl && sudo mv kubectl /usr/local/bin/
+          curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+      - name: Configure Kubeconfig
+        # This step needs to be configured with your actual K8s cluster connection
+        run: echo "Replace with your kubeconfig setup"
+
+      - name: Run DB migrations (prod)
+        # This assumes the image has the necessary scripts and db connection string
+        # You might need to configure secrets for the DB connection
+        run: |
+          echo "Running DB migrations for prod"
+          # The following are example commands and need to be adapted
+          # kubectl create job migrate-${{ github.run_id }} --image=${{ secrets.ECR_REGISTRY }}/${{ secrets.ECR_REPOSITORY }}:${{ github.event.inputs.image_tag }} --namespace production -- /bin/sh -c "npm run migrate:deploy"
+          # kubectl wait --for=condition=complete job/migrate-${{ github.run_id }} -n production --timeout=600s
+
+      - name: Deploy via Helm
+        run: |
+          helm upgrade --install myapp ./helm/myapp \
+            --namespace production \
+            --create-namespace \
+            --set image.repository=${{ secrets.ECR_REGISTRY }}/${{ secrets.ECR_REPOSITORY }} \
+            --set image.tag=${{ github.event.inputs.image_tag }} \
+            --wait
+
+      - name: Post-deploy smoke tests
+        run: ./scripts/smoke-test.sh https://prod.example.com/graphql

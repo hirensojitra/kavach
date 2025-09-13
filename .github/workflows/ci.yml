@@ -1,0 +1,27 @@
+name: CI
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ['18.x', '20.x']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with: { node-version: ${{ matrix.node }} }
+      - name: Install deps
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Run tests
+        run: npm run test -- --ci --reporters=default
+      - name: Audit
+        run: npm audit --audit-level=high || true
+      - name: Run Trivy (container mock) - optional
+        run: echo "skip (trivy in build step)"
